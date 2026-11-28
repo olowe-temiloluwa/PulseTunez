@@ -102,6 +102,16 @@
             </ul>
           </div>
 
+          <!-- Negotiable Badge -->
+          <div class="bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 rounded-lg p-4">
+            <div class="flex items-center space-x-2">
+              <Icon name="heroicons:chat-bubble-left-right" class="w-5 h-5 text-purple-600 dark:text-purple-400" />
+              <span class="text-purple-800 dark:text-purple-200 font-medium">
+                This product is negotiable! Click "Negotiate Price" to chat with the vendor and get a better deal.
+              </span>
+            </div>
+          </div>
+
           <!-- Stock Status -->
           <div class="bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
             <div class="flex items-center space-x-2">
@@ -153,7 +163,25 @@
               />
               {{ wishlistStore.isInWishlist(product?.id) ? 'Remove from Wishlist' : 'Add to Wishlist' }}
             </button>
+
+            <button 
+              @click="showNegotiationModal = true"
+              class="w-full py-3 bg-purple-600 text-white font-semibold rounded-xl hover:bg-purple-700 transition-colors flex items-center justify-center"
+            >
+              <Icon name="heroicons:chat-bubble-left-right" class="w-5 h-5 mr-2" />
+              Negotiate Price
+            </button>
           </div>
+
+        <!-- Negotiation Modal -->
+        <NegotiationModal
+          :show="showNegotiationModal"
+          :product="product"
+          :quantity="quantity"
+          :minimum-price="minimumPrice"
+          @close="showNegotiationModal = false"
+          @submit="handleNegotiationSubmit"
+        />
 
           <!-- Product Info -->
           <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
@@ -292,16 +320,20 @@ import { useProductStore } from '~/stores/products'
 import { useCartStore } from '~/stores/cart'
 import { useWishlistStore } from '~/stores/wishlist'
 import { useRecentlyViewedStore } from '~/stores/recentlyViewed'
+import { useNegotiationStore } from '~/stores/negotiations'
 
 const route = useRoute()
 const productStore = useProductStore()
 const cartStore = useCartStore()
 const wishlistStore = useWishlistStore()
 const recentlyViewedStore = useRecentlyViewedStore()
+const negotiationStore = useNegotiationStore()
+const { showError, showSuccess } = useAlert()
 
 const quantity = ref(1)
 const currentImageIndex = ref(0)
 const showFullDescription = ref(false)
+const showNegotiationModal = ref(false)
 
 const product = computed(() => {
   return productStore.getProductById(parseInt(route.params.id))
@@ -340,6 +372,13 @@ const relatedProducts = computed(() => {
     .slice(0, 4)
 })
 
+const minimumPrice = computed(() => {
+  if (!product.value) return 0
+  const rules = productStore.getNegotiationRules(product.value.id)
+  // Calculate minimum price (70% of original price if no rule specified)
+  return rules?.minimumAcceptablePrice || (product.value.price * 0.7)
+})
+
 const nextImage = () => {
   currentImageIndex.value = (currentImageIndex.value + 1) % productImages.value.length
 }
@@ -361,6 +400,32 @@ const addToCart = () => {
 const addToWishlist = () => {
   if (!product.value) return
   wishlistStore.toggleItem(product.value)
+}
+
+const handleNegotiationSubmit = async (offerAmount) => {
+  if (!product.value) return
+  
+  try {
+    // Create a negotiation with the initial offer
+    const negotiation = await negotiationStore.createNegotiation(
+      product.value.id,
+      quantity.value,
+      offerAmount
+    )
+
+    // Populate product data in the negotiation for display
+    if (negotiation) {
+      negotiation.product = product.value
+      negotiation.originalPrice = product.value.price
+    }
+
+    // Close modal and navigate to the deal room/chat room
+    showNegotiationModal.value = false
+    showSuccess('Negotiation Started', 'Your offer has been sent to the vendor. You can now chat in the deal room.')
+    navigateTo(`/negotiations/${negotiation.id}`)
+  } catch (error) {
+    showError('Negotiation Failed', error.message)
+  }
 }
 
 // Load wishlist and recently viewed from localStorage on mount

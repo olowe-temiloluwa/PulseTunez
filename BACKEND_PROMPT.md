@@ -19,6 +19,8 @@ I need you to build a complete backend API for an e-commerce platform called "Pu
 - **Payment Gateway**: Paystack integration (optimized for Nigerian market)
 - **Email Service**: SendGrid or Mailgun
 - **Cache**: Redis for session management and caching
+- **Real-Time**: Socket.IO or WebSocket for PulseDeal negotiations
+- **Background Jobs**: Node-cron or Bull for expiry handling
 
 ## Database Schema Requirements
 
@@ -37,8 +39,13 @@ Create the following database tables with the exact structure specified:
 10. **shipping_addresses** - User shipping addresses with default selection
 11. **payment_methods** - Saved payment methods (Paystack integration)
 12. **ads** - Promotional banners/ads management
+13. **negotiations** - Price negotiation records (PulseDeal feature)
+14. **negotiation_offers** - Individual offers and counter-offers
+15. **negotiation_messages** - Chat messages within negotiations
+16. **deals** - Finalized agreements ready for payment
+17. **negotiation_rules** - Per-product negotiation configuration
 
-**IMPORTANT**: Use Prisma ORM for database operations. The complete Prisma schema with all models, relationships, and enums is provided in BACKEND_SPECIFICATION.md. Use the exact field names, data types, and relationships specified. The frontend expects these exact field names.
+**IMPORTANT**: Use Prisma ORM for database operations. The complete Prisma schema with all models, relationships, and enums is provided in BACKEND_SPECIFICATION.md. This includes the PulseDeal negotiation system models (Negotiation, NegotiationOffer, NegotiationMessage, Deal, NegotiationRule) with their relationships and enums. Use the exact field names, data types, and relationships specified. The frontend expects these exact field names.
 
 ## API Endpoints Requirements
 
@@ -126,9 +133,32 @@ Implement ALL the following API endpoints with exact request/response formats:
 - DELETE /api/admin/users/:id - Delete user
 - GET /api/admin/analytics - Get analytics data
 - GET /api/admin/ads - Get all ads
-- POST /api/admin/ads - Create ad
-- PUT /api/admin/ads/:id - Update ad
-- DELETE /api/admin/ads/:id - Delete ad
+- POST /api/admin/ads - Create ad (admin)
+- PUT /api/admin/ads/:id - Update ad (admin)
+- DELETE /api/admin/ads/:id - Delete ad (admin)
+
+### PulseDeal Negotiation Endpoints:
+- POST /api/negotiations - Create new negotiation
+- GET /api/negotiations - Get user's negotiations (as customer)
+- GET /api/negotiations/vendor - Get vendor's negotiations
+- GET /api/negotiations/:id - Get single negotiation details
+- POST /api/negotiations/:id/cancel - Cancel negotiation
+- POST /api/negotiations/:id/offers - Submit offer or counter-offer
+- POST /api/offers/:offerId/accept - Accept an offer
+- POST /api/offers/:offerId/reject - Reject an offer
+- POST /api/offers/:offerId/withdraw - Withdraw own offer
+- GET /api/negotiations/:id/messages - Get negotiation messages
+- POST /api/negotiations/:id/messages - Send message
+- GET /api/deals/:id - Get deal details
+- POST /api/deals/:id/checkout - Initialize payment for negotiated deal
+- GET /api/products/:productId/negotiation-rules - Get negotiation rules for product
+- PUT /api/products/:productId/negotiation-rules - Update negotiation rules for product
+- GET /api/admin/negotiations - Get all negotiations (admin view)
+
+### Recently Viewed Endpoints:
+- GET /api/recently-viewed - Get recently viewed products
+- POST /api/recently-viewed - Add to recently viewed
+- DELETE /api/recently-viewed - Clear history
 
 **CRITICAL**: The response formats must match exactly what the frontend expects. See BACKEND_SPECIFICATION.md for detailed request/response examples.
 
@@ -221,14 +251,50 @@ Common error codes: AUTH_REQUIRED, INVALID_TOKEN, INSUFFICIENT_PERMISSIONS, VALI
 - Cache analytics: 5 minutes
 - Invalidate cache on create/update/delete operations
 
-### 11. Security Requirements
+### 11. PulseDeal Negotiation System (Price Negotiation)
+- Implement real-time negotiation between customers and vendors
+- Support three negotiation modes: FIXED_PRICE, NEGOTIABLE_PRICE, OFFER_ONLY
+- Create private Deal Rooms for each negotiation
+- Implement offer/counter-offer workflow with status tracking
+- Only one official offer can be pending at a time
+- When new counter-offer created, mark previous as SUPERSEDED
+- Lock agreed price permanently when offer accepted
+- Implement stock reservation when negotiation reaches AGREED status
+- Release reserved stock if payment expires or negotiation cancelled
+- Implement negotiation expiry (configurable: 1h, 6h, 12h, 24h)
+- Implement payment expiry (default: 30 minutes after agreement)
+- Validate stock before agreement and before final payment
+- Create Deal record when offer accepted with PAYMENT_PENDING status
+- Integrate negotiated deals with existing checkout flow
+- Use agreed price (not original product price) for Paystack transaction
+- Create normal order after successful payment with negotiated price
+- Implement real-time notifications for negotiation events
+- Use WebSocket/Socket.IO for real-time chat and offer updates
+- Use Redis for WebSocket scaling and real-time events
+- Implement private negotiation rooms with authentication
+- Support message types: TEXT, OFFER, COUNTER-OFFER, SYSTEM
+- System messages for offer actions must be auto-generated
+- Normal chat messages cannot change official negotiated price
+- Implement negotiation rules per product (min price, max discount, duration, max offers)
+- Minimum acceptable price must remain private (not shown to customer)
+- Implement rate limiting for offers and messages
+- Maximum active negotiations per customer
+- Maximum offer attempts per negotiation
+- Audit log all major negotiation actions (accept, reject, withdraw)
+- Server-side validation for all price calculations
+- Idempotency protection to prevent double acceptance
+- Transaction locking when accepting offer
+- Frontend never trusted for price calculations - backend is single source of truth
+- Role-based access: only customer, vendor, or admin can access negotiation room
+
+### 12. Security Requirements
 - Implement security headers: X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Strict-Transport-Security, CSP
 - Validate all input using Joi or Zod schemas
 - Sanitize user input to prevent XSS
 - Use parameterized queries to prevent SQL injection
 - Implement file upload validation
 
-### 12. Response Format Standards
+### 13. Response Format Standards
 All successful responses should follow this format:
 ```json
 {
@@ -260,7 +326,6 @@ All list endpoints with pagination should return:
 - Use health checks for database and Redis dependencies
 - Use volumes for data persistence (postgres_data, redis_data)
 - Set proper environment variables in docker-compose.yml
-- Create .dockerignore file to exclude unnecessary files
 - Use multi-stage build for production Dockerfile
 - Provide docker-compose commands for development workflow
 

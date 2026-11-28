@@ -59,6 +59,8 @@ model User {
   shippingAddresses ShippingAddress[]
   paymentMethods  PaymentMethod[]
   statusHistory   OrderStatusHistory[] @relation("StatusChangedBy")
+  customerNegotiations Negotiation[] @relation("CustomerNegotiations")
+  vendorNegotiations Negotiation[] @relation("VendorNegotiations")
 }
 
 model Product {
@@ -87,6 +89,8 @@ model Product {
   cartItems       CartItem[]
   wishlistItems   WishlistItem[]
   recentlyViewed  RecentlyViewed[]
+  negotiations    Negotiation[]
+  negotiationRule NegotiationRule?
 }
 
 model Category {
@@ -136,6 +140,7 @@ model Order {
 
   items               OrderItem[]
   statusHistory       OrderStatusHistory[]
+  deal                Deal?
 }
 
 model OrderItem {
@@ -257,6 +262,105 @@ model Review {
   @@unique([userId, productId, orderId])
 }
 
+// PulseDeal Negotiation System Models
+
+model Negotiation {
+  id              String   @id @default(uuid())
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  customerId      String
+  customer        User     @relation("CustomerNegotiations", fields: [customerId], references: [id])
+  vendorId        String
+  vendor          User     @relation("VendorNegotiations", fields: [vendorId], references: [id])
+  quantity        Int      @default(1)
+  status          NegotiationStatus @default(OPEN)
+  originalPrice   Decimal  @db.Decimal(10, 2)
+  currentOffer    Decimal? @db.Decimal(10, 2)
+  agreedPrice     Decimal? @db.Decimal(10, 2)
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  offers          NegotiationOffer[]
+  messages        NegotiationMessage[]
+  deal            Deal?
+
+  @@index([productId])
+  @@index([customerId])
+  @@index([vendorId])
+  @@index([status])
+}
+
+model NegotiationOffer {
+  id              String   @id @default(uuid())
+  negotiationId   String
+  negotiation     Negotiation @relation(fields: [negotiationId], references: [id], onDelete: Cascade)
+  senderId        String
+  amount          Decimal  @db.Decimal(10, 2)
+  offerType       OfferType
+  status          OfferStatus @default(PENDING)
+  createdAt       DateTime @default(now())
+  respondedAt     DateTime?
+
+  @@index([negotiationId])
+  @@index([senderId])
+  @@index([status])
+}
+
+model NegotiationMessage {
+  id              String   @id @default(uuid())
+  negotiationId   String
+  negotiation     Negotiation @relation(fields: [negotiationId], references: [id], onDelete: Cascade)
+  senderId        String
+  message         String
+  messageType     MessageType @default(TEXT)
+  createdAt       DateTime @default(now())
+
+  @@index([negotiationId])
+  @@index([senderId])
+}
+
+model Deal {
+  id              String   @id @default(uuid())
+  negotiationId   String   @unique
+  negotiation     Negotiation @relation(fields: [negotiationId], references: [id])
+  customerId      String
+  vendorId        String
+  productId       String
+  quantity        Int
+  originalPrice   Decimal  @db.Decimal(10, 2)
+  agreedPrice     Decimal  @db.Decimal(10, 2)
+  status          DealStatus @default(PAYMENT_PENDING)
+  paymentExpiresAt DateTime
+  orderId         String?   @unique
+  order           Order?    @relation(fields: [orderId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([vendorId])
+  @@index([status])
+  @@index([paymentExpiresAt])
+}
+
+model NegotiationRule {
+  id                    String   @id @default(uuid())
+  productId             String   @unique
+  product               Product  @relation(fields: [productId], references: [id])
+  negotiationEnabled     Boolean  @default(false)
+  negotiationMode        NegotiationMode @default(FIXED_PRICE)
+  minimumAcceptablePrice Decimal? @db.Decimal(10, 2)
+  maximumDiscountPercent Int      @default(20)
+  negotiationDurationHours Int    @default(24)
+  maxOffers             Int      @default(5)
+  maxQuantity           Int      @default(5)
+  paymentExpiryMinutes  Int      @default(30)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([productId])
+}
+
 // Enums
 enum UserRole {
   USER
@@ -289,6 +393,55 @@ enum PaymentStatus {
   PAID
   FAILED
   REFUNDED
+}
+
+// PulseDeal Enums
+enum NegotiationStatus {
+  OPEN
+  CUSTOMER_OFFERED
+  VENDOR_COUNTERED
+  CUSTOMER_COUNTERED
+  AGREED
+  PAYMENT_PENDING
+  PAID
+  REJECTED
+  EXPIRED
+  CANCELLED
+  PAYMENT_EXPIRED
+}
+
+enum OfferType {
+  CUSTOMER_OFFER
+  VENDOR_COUNTER_OFFER
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  WITHDRAWN
+  SUPERSEDED
+}
+
+enum MessageType {
+  TEXT
+  OFFER
+  SYSTEM
+}
+
+enum DealStatus {
+  PAYMENT_PENDING
+  PAID
+  PAYMENT_EXPIRED
+  CANCELLED
+  COMPLETED
+}
+
+enum NegotiationMode {
+  FIXED_PRICE
+  NEGOTIABLE_PRICE
+  OFFER_ONLY
 }
 ```
 
@@ -1797,6 +1950,381 @@ CREATE TABLE reviews (
 #### DELETE /api/admin/ads/:id
 **Description**: Delete ad
 **Headers**: `Authorization: Bearer {admin_token}`
+
+---
+
+### PulseDeal Negotiation Endpoints
+
+#### POST /api/negotiations
+**Description**: Create a new negotiation
+**Headers**: `Authorization: Bearer {token}`
+**Request Body**:
+```json
+{
+  "productId": "uuid",
+  "quantity": 1,
+  "initialOffer": 450000
+}
+```
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "productId": "uuid",
+    "customerId": "uuid",
+    "vendorId": "uuid",
+    "quantity": 1,
+    "status": "CUSTOMER_OFFERED",
+    "originalPrice": 500000,
+    "currentOffer": 450000,
+    "expiresAt": "2024-01-16T10:30:00Z",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### GET /api/negotiations
+**Description**: Get user's negotiations (as customer)
+**Headers**: `Authorization: Bearer {token}`
+**Query Parameters**:
+- `status` (OPEN, CUSTOMER_OFFERED, VENDOR_COUNTERED, AGREED, etc.)
+- `page`, `limit`
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "negotiations": [
+      {
+        "id": "uuid",
+        "product": {
+          "id": "uuid",
+          "name": "Yamaha Genos Keyboard",
+          "imageUrl": "image_url",
+          "price": 500000
+        },
+        "status": "VENDOR_COUNTERED",
+        "currentOffer": 470000,
+        "expiresAt": "2024-01-16T10:30:00Z",
+        "createdAt": "2024-01-15T10:30:00Z"
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 20,
+      "total": 5
+    }
+  }
+}
+```
+
+#### GET /api/negotiations/vendor
+**Description**: Get vendor's negotiations
+**Headers**: `Authorization: Bearer {vendor_token}`
+**Query Parameters**:
+- `status`
+- `page`, `limit`
+**Response**: Same as GET /api/negotiations
+
+#### GET /api/negotiations/:id
+**Description**: Get single negotiation details
+**Headers**: `Authorization: Bearer {token}`
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "product": {
+      "id": "uuid",
+      "name": "Yamaha Genos Keyboard",
+      "imageUrl": "image_url",
+      "price": 500000
+    },
+    "customer": {
+      "id": "uuid",
+      "name": "John Doe",
+      "avatar": "avatar_url"
+    },
+    "vendor": {
+      "id": "uuid",
+      "name": "PulseTunez Store"
+    },
+    "quantity": 1,
+    "status": "VENDOR_COUNTERED",
+    "originalPrice": 500000,
+    "currentOffer": 470000,
+    "agreedPrice": null,
+    "expiresAt": "2024-01-16T10:30:00Z",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### POST /api/negotiations/:id/cancel
+**Description**: Cancel a negotiation
+**Headers**: `Authorization: Bearer {token}`
+**Response**:
+```json
+{
+  "success": true,
+  "message": "Negotiation cancelled successfully"
+}
+```
+
+---
+
+### Offer Endpoints
+
+#### POST /api/negotiations/:id/offers
+**Description**: Submit an offer or counter-offer
+**Headers**: `Authorization: Bearer {token}`
+**Request Body**:
+```json
+{
+  "amount": 450000
+}
+```
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "negotiationId": "uuid",
+    "senderId": "uuid",
+    "amount": 450000,
+    "offerType": "CUSTOMER_OFFER",
+    "status": "PENDING",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### POST /api/offers/:offerId/accept
+**Description**: Accept an offer
+**Headers**: `Authorization: Bearer {token}`
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "deal": {
+      "id": "uuid",
+      "negotiationId": "uuid",
+      "agreedPrice": 450000,
+      "status": "PAYMENT_PENDING",
+      "paymentExpiresAt": "2024-01-15T11:00:00Z"
+    }
+  }
+}
+```
+
+#### POST /api/offers/:offerId/reject
+**Description**: Reject an offer
+**Headers**: `Authorization: Bearer {token}`
+**Response**:
+```json
+{
+  "success": true,
+  "message": "Offer rejected"
+}
+```
+
+#### POST /api/offers/:offerId/withdraw
+**Description**: Withdraw your own offer
+**Headers**: `Authorization: Bearer {token}`
+**Response**:
+```json
+{
+  "success": true,
+  "message": "Offer withdrawn"
+}
+```
+
+---
+
+### Message Endpoints
+
+#### GET /api/negotiations/:id/messages
+**Description**: Get negotiation messages
+**Headers**: `Authorization: Bearer {token}`
+**Query Parameters**:
+- `page`, `limit`
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "messages": [
+      {
+        "id": "uuid",
+        "senderId": "uuid",
+        "senderName": "John Doe",
+        "message": "Can you do ₦420,000?",
+        "messageType": "TEXT",
+        "createdAt": "2024-01-15T10:30:00Z"
+      },
+      {
+        "id": "uuid",
+        "senderId": "uuid",
+        "senderName": "System",
+        "message": "Customer made an offer of ₦420,000",
+        "messageType": "SYSTEM",
+        "createdAt": "2024-01-15T10:30:00Z"
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 50,
+      "total": 15
+    }
+  }
+}
+```
+
+#### POST /api/negotiations/:id/messages
+**Description**: Send a message
+**Headers**: `Authorization: Bearer {token}`
+**Request Body**:
+```json
+{
+  "message": "I can do ₦470,000"
+}
+```
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "senderId": "uuid",
+    "message": "I can do ₦470,000",
+    "messageType": "TEXT",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### Deal Endpoints
+
+#### GET /api/deals/:id
+**Description**: Get deal details
+**Headers**: `Authorization: Bearer {token}`
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "negotiationId": "uuid",
+    "product": {
+      "id": "uuid",
+      "name": "Yamaha Genos Keyboard",
+      "imageUrl": "image_url"
+    },
+    "quantity": 1,
+    "originalPrice": 500000,
+    "agreedPrice": 450000,
+    "status": "PAYMENT_PENDING",
+    "paymentExpiresAt": "2024-01-15T11:00:00Z",
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### POST /api/deals/:id/checkout
+**Description**: Initialize payment for negotiated deal
+**Headers**: `Authorization: Bearer {token}`
+**Request Body**:
+```json
+{
+  "shippingAddressId": "uuid",
+  "paymentMethod": "card"
+}
+```
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "deal": {
+      "id": "uuid",
+      "agreedPrice": 450000
+    },
+    "paymentTransaction": {
+      "reference": "paystack_reference",
+      "accessCode": "access_code",
+      "authorizationUrl": "https://checkout.paystack.com/..."
+    },
+    "orderSummary": {
+      "subtotal": 450000,
+      "shipping": 5000,
+      "tax": 33750,
+      "total": 488750
+    }
+  }
+}
+```
+
+---
+
+### Negotiation Rules Endpoints (Admin/Vendor)
+
+#### GET /api/products/:productId/negotiation-rules
+**Description**: Get negotiation rules for a product
+**Headers**: `Authorization: Bearer {vendor_token}`
+**Response**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "productId": "uuid",
+    "negotiationEnabled": true,
+    "negotiationMode": "NEGOTIABLE_PRICE",
+    "minimumAcceptablePrice": 430000,
+    "maximumDiscountPercent": 14,
+    "negotiationDurationHours": 24,
+    "maxOffers": 5,
+    "maxQuantity": 5,
+    "paymentExpiryMinutes": 30
+  }
+}
+```
+
+#### PUT /api/products/:productId/negotiation-rules
+**Description**: Update negotiation rules for a product
+**Headers**: `Authorization: Bearer {vendor_token}`
+**Request Body**:
+```json
+{
+  "negotiationEnabled": true,
+  "negotiationMode": "NEGOTIABLE_PRICE",
+  "minimumAcceptablePrice": 430000,
+  "maximumDiscountPercent": 14,
+  "negotiationDurationHours": 24,
+  "maxOffers": 5,
+  "maxQuantity": 5,
+  "paymentExpiryMinutes": 30
+}
+```
+**Response**: Same as GET
+
+#### GET /api/admin/negotiations
+**Description**: Get all negotiations (admin view)
+**Headers**: `Authorization: Bearer {admin_token}`
+**Query Parameters**:
+- `status`
+- `productId`
+- `customerId`
+- `vendorId`
+- `page`, `limit`
+**Response**: Same as GET /api/negotiations with additional fields
 
 ---
 

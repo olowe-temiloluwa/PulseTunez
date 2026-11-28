@@ -390,6 +390,7 @@ definePageMeta({
 const cartStore = useCartStore()
 const authStore = useAuthStore()
 const ordersStore = useOrdersStore()
+const { showError, showSuccess } = useAlert()
 const isProcessing = ref(false)
 
 const steps = [
@@ -548,7 +549,7 @@ const submitOrder = async () => {
     // Redirect to the receipt page for this order
     await navigateTo(`/receipt/${order.id}`)
   } catch {
-    alert('Failed to place order. Please try again.')
+    showError('Order Failed', 'Failed to place order. Please try again.')
   } finally {
     isProcessing.value = false
   }

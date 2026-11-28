@@ -277,7 +277,109 @@
               <option value="out-of-stock">Out of Stock</option>
             </select>
           </div>
-          
+
+          <!-- Negotiation Rules Section -->
+          <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Negotiation Settings</h3>
+              <div class="flex items-center space-x-3">
+                <input
+                  v-model="productForm.negotiationEnabled"
+                  type="checkbox"
+                  id="negotiationEnabled"
+                  class="w-5 h-5 text-purple-600 rounded focus:ring-purple-500"
+                />
+                <label for="negotiationEnabled" class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Enable Negotiation
+                </label>
+              </div>
+            </div>
+
+            <div v-if="productForm.negotiationEnabled" class="space-y-4 bg-purple-50 dark:bg-purple-900/20 rounded-lg p-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Negotiation Mode</label>
+                <select
+                  v-model="productForm.negotiationMode"
+                  class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                >
+                  <option value="FIXED_PRICE">Fixed Price (No Negotiation)</option>
+                  <option value="NEGOTIABLE_PRICE">Negotiable Price (Price Shown)</option>
+                  <option value="OFFER_ONLY">Offer Only (No Public Price)</option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Minimum Acceptable Price (₦)</label>
+                  <input
+                    v-model="productForm.minimumAcceptablePrice"
+                    type="number"
+                    step="0.01"
+                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                    placeholder="Lowest price you'll accept"
+                  />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Max Discount (%)</label>
+                  <input
+                    v-model="productForm.maximumDiscountPercent"
+                    type="number"
+                    min="0"
+                    max="100"
+                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                    placeholder="Maximum discount allowed"
+                  />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Negotiation Duration (Hours)</label>
+                  <input
+                    v-model="productForm.negotiationDurationHours"
+                    type="number"
+                    min="1"
+                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                    placeholder="How long negotiation is open"
+                  />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Max Offers</label>
+                  <input
+                    v-model="productForm.maxOffers"
+                    type="number"
+                    min="1"
+                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                    placeholder="Maximum offer attempts"
+                  />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Max Quantity</label>
+                  <input
+                    v-model="productForm.maxQuantity"
+                    type="number"
+                    min="1"
+                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                    placeholder="Max quantity per negotiation"
+                  />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Payment Expiry (Minutes)</label>
+                  <input
+                    v-model="productForm.paymentExpiryMinutes"
+                    type="number"
+                    min="1"
+                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                    placeholder="Payment window after agreement"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="flex justify-end space-x-4">
             <button
               type="button"
@@ -330,7 +432,15 @@ const productForm = ref({
   discount: 0,
   salePrice: '',
   hotSale: false,
-  trending: false
+  trending: false,
+  negotiationEnabled: false,
+  negotiationMode: 'NEGOTIABLE_PRICE',
+  minimumAcceptablePrice: '',
+  maximumDiscountPercent: 20,
+  negotiationDurationHours: 24,
+  maxOffers: 5,
+  maxQuantity: 5,
+  paymentExpiryMinutes: 30
 })
 
 // Computed filtered products

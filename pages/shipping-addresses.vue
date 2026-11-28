@@ -229,16 +229,13 @@
       </div>
     </div>
 
-    <!-- Confirm Modal for Delete -->
+    <!-- Delete Confirmation Modal -->
     <ConfirmModal
-      :is-open="showDeleteModal"
-      title="Remove Address"
-      message="Are you sure you want to remove this shipping address? This action cannot be undone."
-      confirm-text="Remove"
-      cancel-text="Cancel"
-      icon="heroicons:trash"
-      @confirm="deleteAddress"
-      @cancel="showDeleteModal = false"
+      :show="showDeleteModal"
+      title="Delete Address"
+      message="Are you sure you want to delete this address? This action cannot be undone."
+      @confirm="confirmDelete"
+      @close="showDeleteModal = false"
     />
 
     <!-- Alert Modal -->
@@ -261,10 +258,7 @@ const isAdding = ref(false)
 const isGettingLocation = ref(false)
 const showDeleteModal = ref(false)
 const deleteIndex = ref(null)
-const showAlert = ref(false)
-const alertType = ref('success')
-const alertTitle = ref('')
-const alertMessage = ref('')
+const { showError, showSuccess, showWarning, showInfo } = useAlert()
 
 const newAddress = ref({
   label: '',
@@ -440,7 +434,7 @@ const reverseGeocode = async (lat, lng) => {
 
 const getCurrentLocation = () => {
   if (!navigator.geolocation) {
-    alert('Geolocation is not supported by your browser')
+    showWarning('Not Supported', 'Geolocation is not supported by your browser')
     return
   }
 
@@ -492,7 +486,7 @@ const getCurrentLocation = () => {
         }
       } catch (error) {
         console.error('Error reverse geocoding:', error)
-        alert('Error getting address details. Please try again.')
+        showError('Address Error', 'Error getting address details. Please try again.')
       } finally {
         isGettingLocation.value = false
       }
@@ -503,16 +497,16 @@ const getCurrentLocation = () => {
       
       switch(error.code) {
         case error.PERMISSION_DENIED:
-          alert('Location permission denied. Please enable location services.')
+          showWarning('Permission Denied', 'Location permission denied. Please enable location services.')
           break
         case error.POSITION_UNAVAILABLE:
-          alert('Location information is unavailable.')
+          showWarning('Location Unavailable', 'Location information is unavailable.')
           break
         case error.TIMEOUT:
-          alert('Location request timed out.')
+          showWarning('Timeout', 'Location request timed out.')
           break
         default:
-          alert('An unknown error occurred while getting your location.')
+          showError('Location Error', 'An unknown error occurred while getting your location.')
       }
     },
     {
@@ -565,16 +559,10 @@ const handleAddAddress = async () => {
     showAddForm.value = false
     
     // Show success alert
-    alertType.value = 'success'
-    alertTitle.value = 'Address Added'
-    alertMessage.value = 'Your shipping address has been successfully added.'
-    showAlert.value = true
+    showSuccess('Address Added', 'Your shipping address has been successfully added.')
   } catch (error) {
     console.error('Error adding address:', error)
-    alertType.value = 'error'
-    alertTitle.value = 'Error'
-    alertMessage.value = 'Failed to add address. Please try again.'
-    showAlert.value = true
+    showError('Error', 'Failed to add address. Please try again.')
   } finally {
     isAdding.value = false
   }

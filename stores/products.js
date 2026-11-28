@@ -152,7 +152,20 @@ export const useProductStore = defineStore('products', {
         description: 'Professional recording and studio gear',
         icon: 'heroicons:cog-6-tooth'
       }
-    ]
+    ],
+    negotiationRules: {
+      // Default rules for all products - all products are negotiable
+      default: {
+        negotiationEnabled: true,
+        negotiationMode: 'NEGOTIABLE_PRICE',
+        minimumAcceptablePrice: 0,
+        maximumDiscountPercent: 30,
+        negotiationDurationHours: 24,
+        maxOffers: 5,
+        maxQuantity: 10,
+        paymentExpiryMinutes: 30
+      }
+    }
   }),
 
   getters: {
@@ -166,6 +179,17 @@ export const useProductStore = defineStore('products', {
     
     featuredProducts: (state) => {
       return state.products.filter(product => product.price > 200).slice(0, 3)
+    },
+
+    getNegotiationRules: (state) => {
+      return (productId) => state.negotiationRules[productId] || state.negotiationRules.default
+    },
+
+    isNegotiable: (state) => {
+      return () => {
+        // All products are negotiable by default
+        return true
+      }
     }
   }
 })
